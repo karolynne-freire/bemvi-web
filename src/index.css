@@ -1,5 +1,58 @@
 
 @import "tailwindcss";
+@plugin "daisyui" {
+    themes: bemvi --default, bemvi-dark;
+}
 
-@plugin "daisyui";
+@plugin "daisyui/theme" {
+    name: "bemvi";
+    default: true;
+    color-scheme: light;
 
+    --color-base-100: #FFFCF9;
+    --color-base-200: #F7F1EE;
+    --color-base-300: #E9DEDA;
+    --color-base-content: #493D43;
+
+    --color-primary: #A96680;
+    --color-primary-content: #FFFFFF;
+
+    --color-secondary: #789681;
+    --color-secondary-content: #FFFFFF;
+
+    --color-accent: #D9A9B9;
+    --color-accent-content: #493D43;
+
+    --color-neutral: #594B50;
+    --color-neutral-content: #FFFFFF;
+
+    --color-success: #648C70;
+    --color-warning: #D6A34C;
+    --color-error: #C76B70;
+}
+
+@plugin "daisyui/theme" {
+    name: "bemvi-dark";
+    color-scheme: dark;
+
+    --color-base-100: #242327;
+    --color-base-200: #302D33;
+    --color-base-300: #484149;
+    --color-base-content: #F6EDF0;
+
+    --color-primary: #D49AB0;
+    --color-primary-content: #30212A;
+
+    --color-secondary: #9CBBA5;
+    --color-secondary-content: #26362C;
+
+    --color-accent: #C99CAF;
+    --color-accent-content: #30212A;
+
+    --color-neutral: #39343B;
+    --color-neutral-content: #F6EDF0;
+
+    --color-success: #91B99B;
+    --color-warning: #E5BE75;
+    --color-error: #E18D91;
+}
