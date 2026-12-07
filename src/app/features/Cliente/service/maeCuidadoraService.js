@@ -1,0 +1,1 @@
+export const MAPPING_CONTROLLER_MAE_CUIDADORA = "api/maecuidadora";
