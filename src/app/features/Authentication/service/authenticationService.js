@@ -48,3 +48,16 @@ export const isUserLoggedIn = () => {
   if (!token) return false;
   return !isTokenExpired();
 };
+
+export const registrarContaUsuario = async ({
+  email,
+  senha,
+  perfil = "ROLE_MAE_CUIDADORA",
+}) => {
+  const response = await api.post("/auth/register", {
+    email,
+    senha,
+    perfil,
+  });
+  return response.data;
+};

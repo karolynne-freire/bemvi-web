@@ -1,7 +1,7 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import ProtectedRoute from "./shared/util/ProtectedRoute";
 
-import AuthenticationForm from "./features/authentication/page/AuthenticationForm";
+import AuthenticationForm from "./features/Authentication/AuthenticationForm";
 import AdminDashboard from "./features/home/page/AdminDashboard";
 import Home from "./features/home/page/Home";
 
@@ -118,6 +118,11 @@ export default function Router() {
             </ProtectedRoute>
           }
         />
+
+        {/* Aliases e fallback */}
+        <Route path="/profissionais" element={<Navigate to="/area-mae" replace />} />
+        <Route path="/profissional" element={<Navigate to="/area-mae" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );

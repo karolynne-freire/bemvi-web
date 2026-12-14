@@ -8,7 +8,7 @@ import TestimonialCard from "../../../shared/components/TestimonialCard";
 import {
   getPerfilUsuario,
   isUserLoggedIn,
-} from "../../authentication/service/authenticationService";
+} from "../../Authentication/service/authenticationService";
 
 export default function Home() {
   const logado = isUserLoggedIn();

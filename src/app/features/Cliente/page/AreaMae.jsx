@@ -1,878 +1,1001 @@
-// src/app/features/Cliente/page/AreaMae.jsx
-import { useEffect, useState } from "react";
+// src/features/Cliente/page/AreaMae.jsx
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import Footer from "../../../shared/components/Footer";
-import Menu from "../../../shared/components/Menu";
 import { cadastrar, listar } from "../../../shared/services/crudService";
-import { MAPPING_CONTROLLER_FILHO } from "../../Filho/service/filhoService";
-import { MAPPING_CONTROLLER_CONDICAO } from "../../Profissional/service/condicaoService";
-import {
-  buscarCompativeisComFilho,
-  buscarPorCondicao,
-  MAPPING_CONTROLLER_PROFISSIONAL,
-} from "../../Profissional/service/profissionalService";
-import { MAPPING_CONTROLLER_RELATO_AVALIACAO } from "../../Profissional/service/relatoAvaliacaoService";
-import { MAPPING_CONTROLLER_MAE_CUIDADORA } from "../service/maeCuidadoraService";
 
 export default function AreaMae() {
-  const [abaAtiva, setAbaAtiva] = useState("profissionais");
-  const [categoriaSelecionada, setCategoriaSelecionada] = useState("Todas");
-  const [filhoSelecionadoId, setFilhoSelecionadoId] = useState("");
-  const [termoBusca, setTermoBusca] = useState("");
+  const navigate = useNavigate();
 
-  // Dados reais do banco
-  const [maeLogada, setMaeLogada] = useState({
-    id: null,
-    nome: "Mãe Cuidadora",
-    modoAnonimo: true,
-  });
+  const [carregando, setCarregando] = useState(true);
   const [profissionais, setProfissionais] = useState([]);
   const [condicoes, setCondicoes] = useState([]);
+  const [maes, setMaes] = useState([]);
   const [filhos, setFilhos] = useState([]);
-  const [avaliacoes, setAvaliacoes] = useState([]);
+  const [relatos, setRelatos] = useState([]);
 
-  // Modais DaisyUI
-  const [profissionalSelecionado, setProfissionalSelecionado] = useState(null);
+  // Filtros
+  const [busca, setBusca] = useState("");
+  const [condicaoSelecionada, setCondicaoSelecionada] = useState("");
+  const [filhoSelecionadoId, setFilhoSelecionadoId] = useState("");
 
-  // Formulário: Post na Comunidade
-  const [postAnonimo, setPostAnonimo] = useState(true);
-  const [textoPost, setTextoPost] = useState("");
-  const [posts, setPosts] = useState([
-    {
-      id: "1",
-      autora: "Mãe atípica",
-      anonimo: true,
-      tempo: "Há 2 horas",
-      conteudo:
-        "Hoje meu filho conseguiu ficar 15 minutos na sala de aula sem crise sensorial pela primeira vez usando o abafador de ruído. Queria só registar aqui porque sei que vocês compreendem a dimensão desta vitória!",
-      comentarios: 6,
-      apoios: 18,
-    },
-  ]);
+  // Publicação rápida no topo do Feed
+  const [novoRelato, setNovoRelato] = useState({
+    profissionalId: "",
+    nota: 5,
+    comentario: "",
+    anonimo: false,
+  });
+  const [publicandoRelato, setPublicandoRelato] = useState(false);
 
-  // Formulário: Indicar Profissional (alinhado ao ProfissionalDTO)
-  const [novaIndicacao, setNovaIndicacao] = useState({
+  // Interações no Feed (apoios locais e comentários persistidos no backend)
+  const [apoiosIds, setApoiosIds] = useState([]);
+  const [comentariosFeed, setComentariosFeed] = useState({});
+  const [textoComentario, setTextoComentario] = useState({});
+  const [comentariosAbertos, setComentariosAbertos] = useState({});
+  const [enviandoComentario, setEnviandoComentario] = useState({});
+
+  // Modal: Indicar Profissional
+  const [modalIndicarAberto, setModalIndicarAberto] = useState(false);
+  const [salvandoProf, setSalvandoProf] = useState(false);
+  const [novoProf, setNovoProf] = useState({
     nome: "",
     registroProfissional: "",
     condicoesIds: [],
-    relatoInicial: "",
   });
 
-  // Formulário: Avaliar Profissional Selecionado (alinhado ao RelatoAvaliacaoDTO)
-  const [novoComentario, setNovoComentario] = useState("");
-  const [novaNota, setNovaNota] = useState(5);
-  const [comentarioAnonimo, setComentarioAnonimo] = useState(false);
+  const userEmail = localStorage.getItem("userEmail") || "";
 
   useEffect(() => {
-    carregarDadosIniciais();
+    carregarDados();
   }, []);
 
-  async function carregarDadosIniciais() {
+  async function carregarDados() {
+    setCarregando(true);
     try {
-      const [profsData, condsData, maesData, filhosData, avaliacoesData] =
-        await Promise.all([
-          listar(MAPPING_CONTROLLER_PROFISSIONAL),
-          listar(MAPPING_CONTROLLER_CONDICAO),
-          listar(MAPPING_CONTROLLER_MAE_CUIDADORA),
-          listar(MAPPING_CONTROLLER_FILHO),
-          listar(MAPPING_CONTROLLER_RELATO_AVALIACAO),
-        ]);
+      const resultados = await Promise.allSettled([
+        listar("/api/profissionais"),
+        listar("/api/condicoes"),
+        listar("/api/maecuidadora"),
+        listar("/api/filhos"),
+        listar("/api/relato-avaliacao"),
+        listar("/api/comentarios-relato"),
+      ]);
 
-      setProfissionais(profsData);
-      setCondicoes(condsData);
-      setFilhos(filhosData);
-      setAvaliacoes(avaliacoesData);
+      const [
+        resProf,
+        resCond,
+        resMaes,
+        resFilhos,
+        resRelatos,
+        resComentarios,
+      ] = resultados;
 
-      const emailLogado = localStorage.getItem("userEmail");
-      const maeEncontrada =
-        maesData.find((m) => m.email === emailLogado) || maesData[0];
+      if (resProf.status === "fulfilled") {
+        setProfissionais(Array.isArray(resProf.value) ? resProf.value : []);
+      }
+      if (resCond.status === "fulfilled") {
+        setCondicoes(Array.isArray(resCond.value) ? resCond.value : []);
+      }
+      if (resMaes.status === "fulfilled") {
+        setMaes(Array.isArray(resMaes.value) ? resMaes.value : []);
+      }
+      if (resFilhos.status === "fulfilled") {
+        setFilhos(Array.isArray(resFilhos.value) ? resFilhos.value : []);
+      }
+      if (resRelatos.status === "fulfilled") {
+        setRelatos(Array.isArray(resRelatos.value) ? resRelatos.value : []);
+      }
+      if (resComentarios.status === "fulfilled") {
+        const listaComent = Array.isArray(resComentarios.value)
+          ? resComentarios.value
+          : [];
+        const agrupados = {};
+        listaComent.forEach((com) => {
+          const rId = String(com.relatoId);
+          if (!agrupados[rId]) agrupados[rId] = [];
+          agrupados[rId].push(com);
+        });
+        setComentariosFeed(agrupados);
+      }
 
-      if (maeEncontrada) {
-        setMaeLogada(maeEncontrada);
-        setPostAnonimo(maeEncontrada.modoAnonimo ?? true);
+      const houveFalha = resultados.some((r) => r.status === "rejected");
+      if (houveFalha) {
+        console.error("Falhas ao carregar dados:", resultados);
+        toast.warning("Alguns dados não puderam ser carregados completamente.");
       }
     } catch (erro) {
       console.error(erro);
-      toast.error("Erro ao carregar dados da rede BemVi.");
+      toast.error("Erro ao carregar dados da rede.");
+    } finally {
+      setCarregando(false);
     }
   }
 
-  async function handleFiltrarPorCondicao(condicaoId) {
-    setFilhoSelecionadoId("");
-    setCategoriaSelecionada(condicaoId);
+  // Identifica a mãe logada pelo e-mail salvo no login
+  const maeLogada = useMemo(() => {
+    if (!userEmail || maes.length === 0) return null;
+    return (
+      maes.find(
+        (m) => m.email?.toLowerCase().trim() === userEmail.toLowerCase().trim()
+      ) || null
+    );
+  }, [maes, userEmail]);
+
+  // Sincroniza preferência de anonimato do perfil da mãe no formulário de publicação
+  useEffect(() => {
+    if (maeLogada) {
+      setNovoRelato((prev) => ({
+        ...prev,
+        anonimo: Boolean(maeLogada.modoAnonimo),
+      }));
+    }
+  }, [maeLogada]);
+
+  // Mapa rápido de mães por ID para resolver nomes
+  const mapaMaes = useMemo(() => {
+    const mapa = {};
+    maes.forEach((m) => {
+      mapa[String(m.id)] = m;
+    });
+    return mapa;
+  }, [maes]);
+
+  // Filhos vinculados à mãe logada
+  const meusFilhos = useMemo(() => {
+    if (!maeLogada) return [];
+    if (Array.isArray(maeLogada.filhos) && maeLogada.filhos.length > 0) {
+      return maeLogada.filhos;
+    }
+    return filhos.filter(
+      (f) => f.mae?.id === maeLogada.id || f.maeCuidadora?.id === maeLogada.id
+    );
+  }, [maeLogada, filhos]);
+
+  // Filho selecionado no filtro lateral
+  const filhoSelecionado = useMemo(() => {
+    if (!filhoSelecionadoId) return null;
+    return (
+      meusFilhos.find((f) => String(f.id) === String(filhoSelecionadoId)) ||
+      null
+    );
+  }, [meusFilhos, filhoSelecionadoId]);
+
+  // Mapa rápido de profissionais por ID para enriquecer os cards do feed
+  const mapaProfissionais = useMemo(() => {
+    const mapa = {};
+    profissionais.forEach((p) => {
+      mapa[String(p.id)] = p;
+    });
+    return mapa;
+  }, [profissionais]);
+
+  // Profissionais filtrados (coluna direita)
+  const profissionaisFiltrados = useMemo(() => {
+    return profissionais.filter((prof) => {
+      const textoBusca = busca.toLowerCase().trim();
+      const bateNomeOuRegistro =
+        !textoBusca ||
+        prof.nome?.toLowerCase().includes(textoBusca) ||
+        prof.registroProfissional?.toLowerCase().includes(textoBusca);
+
+      const condsProfIds = (prof.condicoes || []).map((c) => String(c.id));
+
+      const bateCondicaoDropdown =
+        !condicaoSelecionada ||
+        condsProfIds.includes(String(condicaoSelecionada));
+
+      const bateCondicaoFilho =
+        !filhoSelecionado ||
+        !filhoSelecionado.condicoes?.length ||
+        filhoSelecionado.condicoes.some((fc) =>
+          condsProfIds.includes(String(fc.id))
+        );
+
+      return bateNomeOuRegistro && bateCondicaoDropdown && bateCondicaoFilho;
+    });
+  }, [profissionais, busca, condicaoSelecionada, filhoSelecionado]);
+
+  // Feed de relatos ordenado (mais recentes primeiro) e filtrado
+  const relatosFiltrados = useMemo(() => {
+    const ordenados = [...relatos].sort((a, b) => (b.id || 0) - (a.id || 0));
+
+    return ordenados.filter((rel) => {
+      const profId = String(rel.profissional?.id || rel.profissionalId || "");
+      const prof = rel.profissional || mapaProfissionais[profId];
+      const condsProfIds = (prof?.condicoes || []).map((c) => String(c.id));
+
+      const textoBusca = busca.toLowerCase().trim();
+      const bateTexto =
+        !textoBusca ||
+        rel.comentario?.toLowerCase().includes(textoBusca) ||
+        prof?.nome?.toLowerCase().includes(textoBusca);
+
+      const bateCondicaoDropdown =
+        !condicaoSelecionada ||
+        condsProfIds.includes(String(condicaoSelecionada));
+
+      const bateCondicaoFilho =
+        !filhoSelecionado ||
+        !filhoSelecionado.condicoes?.length ||
+        filhoSelecionado.condicoes.some((fc) =>
+          condsProfIds.includes(String(fc.id))
+        );
+
+      return bateTexto && bateCondicaoDropdown && bateCondicaoFilho;
+    });
+  }, [
+    relatos,
+    mapaProfissionais,
+    busca,
+    condicaoSelecionada,
+    filhoSelecionado,
+  ]);
+
+  function resolverAutorRelato(rel) {
+    if (rel.anonimo) {
+      return { nome: "Mãe atípica", iniciais: "MA" };
+    }
+
+    const idMaeRelato = String(
+      rel.mae?.id ||
+        rel.maeCuidadora?.id ||
+        rel.maeId ||
+        rel.maeCuidadoraId ||
+        ""
+    );
+
+    const maeDoRelato =
+      rel.mae ||
+      rel.maeCuidadora ||
+      (idMaeRelato ? mapaMaes[idMaeRelato] : null);
+
+    const nome = rel.maeNome || maeDoRelato?.nome || "Mãe cuidadora";
+
+    return {
+      nome,
+      iniciais: nome.charAt(0).toUpperCase(),
+    };
+  }
+
+  function resolverAutorComentario(com) {
+    if (com.anonimo) {
+      return "Mãe atípica";
+    }
+
+    const maeDoComentario = com.maeId ? mapaMaes[String(com.maeId)] : null;
+    return com.maeNome || maeDoComentario?.nome || "Mãe cuidadora";
+  }
+
+  function mediaNotas(profId) {
+    const lista = relatos.filter(
+      (r) => String(r.profissional?.id || r.profissionalId) === String(profId)
+    );
+    if (lista.length === 0) return null;
+    const soma = lista.reduce((acc, item) => acc + (Number(item.nota) || 0), 0);
+    return {
+      media: (soma / lista.length).toFixed(1),
+      total: lista.length,
+    };
+  }
+
+  function renderEstrelas(nota) {
+    const n = Math.round(Number(nota) || 0);
+    return "★".repeat(n) + "☆".repeat(Math.max(0, 5 - n));
+  }
+
+  async function handlePublicarRelato(e) {
+    e.preventDefault();
+    if (!novoRelato.profissionalId) {
+      toast.warning("Selecione o especialista sobre quem você deseja relatar.");
+      return;
+    }
+    if (!novoRelato.comentario.trim()) {
+      toast.warning("Escreva seu relato antes de publicar.");
+      return;
+    }
+
+    setPublicandoRelato(true);
+    try {
+      await cadastrar("/api/relato-avaliacao", {
+        profissionalId: Number(novoRelato.profissionalId),
+        maeId: maeLogada?.id || null,
+        nota: Number(novoRelato.nota),
+        comentario: novoRelato.comentario,
+        anonimo: Boolean(novoRelato.anonimo),
+      });
+      toast.success("Relato publicado no feed da comunidade!");
+      setNovoRelato({
+        profissionalId: "",
+        nota: 5,
+        comentario: "",
+        anonimo: Boolean(maeLogada?.modoAnonimo),
+      });
+      carregarDados();
+    } catch (erro) {
+      console.error(erro);
+      toast.error(
+        erro?.response?.data?.message || "Erro ao publicar relato."
+      );
+    } finally {
+      setPublicandoRelato(false);
+    }
+  }
+
+  function toggleApoio(relatoId) {
+    setApoiosIds((prev) =>
+      prev.includes(relatoId)
+        ? prev.filter((id) => id !== relatoId)
+        : [...prev, relatoId]
+    );
+  }
+
+  async function handleAdicionarComentarioFeed(relatoId, e) {
+    e.preventDefault();
+    const texto = (textoComentario[relatoId] || "").trim();
+    if (!texto) return;
+
+    const chaveRelato = String(relatoId);
+    setEnviandoComentario((prev) => ({ ...prev, [chaveRelato]: true }));
 
     try {
-      if (condicaoId === "Todas") {
-        const todos = await listar(MAPPING_CONTROLLER_PROFISSIONAL);
-        setProfissionais(todos);
-      } else {
-        const filtrados = await buscarPorCondicao(condicaoId);
-        setProfissionais(filtrados);
-      }
+      const criado = await cadastrar("/api/comentarios-relato", {
+        relatoId: Number(relatoId),
+        maeId: maeLogada?.id || null,
+        texto,
+        anonimo: Boolean(novoRelato.anonimo),
+      });
+
+      const comentarioNormalizado = {
+        ...criado,
+        relatoId: criado?.relatoId ?? Number(relatoId),
+        maeId: criado?.maeId ?? maeLogada?.id ?? null,
+        maeNome: criado?.maeNome ?? maeLogada?.nome ?? null,
+        anonimo:
+          criado?.anonimo !== undefined
+            ? Boolean(criado.anonimo)
+            : Boolean(novoRelato.anonimo),
+        texto: criado?.texto ?? texto,
+      };
+
+      setComentariosFeed((prev) => ({
+        ...prev,
+        [chaveRelato]: [...(prev[chaveRelato] || []), comentarioNormalizado],
+      }));
+      setTextoComentario((prev) => ({ ...prev, [relatoId]: "" }));
     } catch (erro) {
-      toast.error("Erro ao filtrar especialistas.");
+      console.error(erro);
+      toast.error(
+        erro?.response?.data?.message || "Erro ao salvar comentário."
+      );
+    } finally {
+      setEnviandoComentario((prev) => ({ ...prev, [chaveRelato]: false }));
     }
   }
 
-  async function handleFiltrarPorFilho(idFilho) {
-    setCategoriaSelecionada("Todas");
-    setFilhoSelecionadoId(idFilho);
-
-    try {
-      if (!idFilho) {
-        const todos = await listar(MAPPING_CONTROLLER_PROFISSIONAL);
-        setProfissionais(todos);
-      } else {
-        const compativeis = await buscarCompativeisComFilho(idFilho);
-        setProfissionais(compativeis);
-      }
-    } catch (erro) {
-      toast.error("Erro ao buscar especialistas compatíveis.");
-    }
+  function toggleCondicaoNovoProf(idCond) {
+    setNovoProf((prev) => {
+      const existe = prev.condicoesIds.includes(idCond);
+      return {
+        ...prev,
+        condicoesIds: existe
+          ? prev.condicoesIds.filter((id) => id !== idCond)
+          : [...prev.condicoesIds, idCond],
+      };
+    });
   }
 
-  function toggleCondicaoIndicacao(condicaoId) {
-    const existe = novaIndicacao.condicoesIds.includes(condicaoId);
-    const atualizadas = existe
-      ? novaIndicacao.condicoesIds.filter((id) => id !== condicaoId)
-      : [...novaIndicacao.condicoesIds, condicaoId];
-    setNovaIndicacao({ ...novaIndicacao, condicoesIds: atualizadas });
-  }
-
-  // Indicar Novo Profissional no Banco
   async function handleIndicarProfissional(e) {
     e.preventDefault();
     if (
-      !novaIndicacao.nome.trim() ||
-      !novaIndicacao.registroProfissional.trim()
+      !novoProf.nome.trim() ||
+      !novoProf.registroProfissional.trim() ||
+      novoProf.condicoesIds.length === 0
     ) {
-      toast.warning("Informe o nome e o registro profissional.");
-      return;
-    }
-    if (novaIndicacao.condicoesIds.length === 0) {
-      toast.warning("Selecione ao menos uma condição atendida.");
+      toast.warning("Preencha nome, registro e pelo menos uma especialidade.");
       return;
     }
 
+    setSalvandoProf(true);
     try {
-      const profCadastrado = await cadastrar(MAPPING_CONTROLLER_PROFISSIONAL, {
-        nome: novaIndicacao.nome,
-        registroProfissional: novaIndicacao.registroProfissional,
-        condicoesIds: novaIndicacao.condicoesIds,
-      });
-
-      // Se a mãe escreveu um depoimento inicial, já salva como RelatoAvaliacao
-      if (novaIndicacao.relatoInicial.trim() && profCadastrado?.id) {
-        await cadastrar(MAPPING_CONTROLLER_RELATO_AVALIACAO, {
-          comentario: novaIndicacao.relatoInicial,
-          nota: 5,
-          profissionalId: profCadastrado.id,
-          maeId: maeLogada.id,
-        });
-      }
-
-      await carregarDadosIniciais();
-      setNovaIndicacao({
-        nome: "",
-        registroProfissional: "",
-        condicoesIds: [],
-        relatoInicial: "",
-      });
-      document.getElementById("modal-indicar-mae").close();
-      toast.success("Especialista indicado com sucesso!");
+      await cadastrar("/api/profissionais", novoProf);
+      toast.success("Profissional indicado com sucesso!");
+      setModalIndicarAberto(false);
+      setNovoProf({ nome: "", registroProfissional: "", condicoesIds: [] });
+      carregarDados();
     } catch (erro) {
       console.error(erro);
-      toast.error("Erro ao indicar profissional.");
-    }
-  }
-
-  // Adicionar Avaliação no Banco (/api/relato-avaliacao)
-  async function handleEnviarAvaliacao(e) {
-    e.preventDefault();
-    if (!novoComentario.trim() || !profissionalSelecionado) return;
-
-    try {
-      await cadastrar(MAPPING_CONTROLLER_RELATO_AVALIACAO, {
-        comentario: novoComentario,
-        nota: Number(novaNota),
-        profissionalId: profissionalSelecionado.id,
-        maeId: comentarioAnonimo ? null : maeLogada.id,
-      });
-
-      const avaliacoesAtualizadas = await listar(
-        MAPPING_CONTROLLER_RELATO_AVALIACAO,
+      toast.error(
+        erro?.response?.data?.message || "Erro ao cadastrar profissional."
       );
-      setAvaliacoes(avaliacoesAtualizadas);
-      setNovoComentario("");
-      toast.success("Avaliação publicada com sucesso!");
-    } catch (erro) {
-      console.error(erro);
-      toast.error("Erro ao salvar avaliação.");
+    } finally {
+      setSalvandoProf(false);
     }
   }
 
-  // Enviar Relato no Feed
-  function handleCriarPost(e) {
-    e.preventDefault();
-    if (!textoPost.trim()) return;
-
-    const novoPost = {
-      id: String(Date.now()),
-      autora: postAnonimo ? "Mãe atípica" : maeLogada.nome,
-      anonimo: postAnonimo,
-      tempo: "Agora mesmo",
-      conteudo: textoPost,
-      comentarios: 0,
-      apoios: 1,
-    };
-
-    setPosts([novoPost, ...posts]);
-    setTextoPost("");
-    document.getElementById("modal-post-mae").close();
-    toast.success("Relato partilhado na comunidade!");
+  function handleSair() {
+    localStorage.removeItem("token");
+    localStorage.removeItem("userEmail");
+    navigate("/login");
   }
-
-  const profissionaisFiltrados = profissionais.filter((prof) => {
-    const busca = termoBusca.toLowerCase();
-    const condicoesTexto = (prof.condicoes || [])
-      .map((c) => c.nome || c.descricao || "")
-      .join(" ")
-      .toLowerCase();
-
-    return (
-      (prof.nome || "").toLowerCase().includes(busca) ||
-      (prof.registroProfissional || "").toLowerCase().includes(busca) ||
-      condicoesTexto.includes(busca)
-    );
-  });
-
-  const avaliacoesDoProfissional = profissionalSelecionado
-    ? avaliacoes.filter(
-        (av) => av.profissionalId === profissionalSelecionado.id,
-      )
-    : [];
-
-  const primeiroNome = (maeLogada.nome || "Mãe").split(" ")[0];
 
   return (
     <div className="min-h-screen bg-[#FAF7F6] text-gray-800 flex flex-col font-sans">
-      <Menu />
-
-      <div className="max-w-7xl mx-auto w-full px-4 sm:px-8 py-8 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* COLUNA PRINCIPAL */}
-        <main className="lg:col-span-8 space-y-6">
-          <div className="bg-white p-6 rounded-2xl border border-[#EBE5E5] shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
-                  Olá, {primeiroNome} 🌿
-                </h1>
-                <span className="text-[11px] font-medium bg-[#844A59]/10 text-[#844A59] px-2.5 py-0.5 rounded-full">
-                  Espaço Protegido
-                </span>
-              </div>
-              <p className="text-sm text-gray-500 mt-0.5">
-                Rede de apoio colaborativa. Avalie profissionais e indique quem
-                já ajudou você.
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-end sm:items-center gap-2">
-              <div className="flex items-center gap-1 bg-[#FAF7F6] p-1 rounded-xl border border-[#EBE5E5]">
-                <button
-                  type="button"
-                  onClick={() => setAbaAtiva("profissionais")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                    abaAtiva === "profissionais"
-                      ? "bg-white text-[#844A59] shadow-xs"
-                      : "text-gray-500 hover:text-gray-800"
-                  }`}
-                >
-                  Especialistas
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAbaAtiva("feed")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                    abaAtiva === "feed"
-                      ? "bg-white text-[#844A59] shadow-xs"
-                      : "text-gray-500 hover:text-gray-800"
-                  }`}
-                >
-                  Comunidade
-                </button>
-              </div>
-
-              {abaAtiva === "profissionais" ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    document.getElementById("modal-indicar-mae").showModal()
-                  }
-                  className="btn btn-sm bg-[#844A59] hover:bg-[#6e3d4a] text-white border-none rounded-xl"
-                >
-                  + Indicar Profissional
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() =>
-                    document.getElementById("modal-post-mae").showModal()
-                  }
-                  className="btn btn-sm bg-[#844A59] hover:bg-[#6e3d4a] text-white border-none rounded-xl"
-                >
-                  + Desabafar ou Partilhar
-                </button>
-              )}
-            </div>
+      {/* Cabeçalho integrado */}
+      <header className="bg-white border-b border-[#EBE5E5] sticky top-0 z-20">
+        <div className="max-w-7xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Link
+              to="/"
+              className="text-xl font-bold tracking-tight text-[#844A59]"
+            >
+              BemVi
+            </Link>
+            <span className="text-xs text-gray-300 hidden sm:inline">|</span>
+            <span className="text-xs font-medium text-gray-600 hidden sm:inline">
+              Comunidade & Rede de Apoio
+            </span>
           </div>
 
-          {/* ABA 1: ESPECIALISTAS */}
-          {abaAtiva === "profissionais" && (
-            <div className="space-y-6">
-              <div className="bg-white p-4 rounded-2xl border border-[#EBE5E5] space-y-3">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <input
-                    type="text"
-                    placeholder="Pesquisar por nome, registro ou condição..."
-                    value={termoBusca}
-                    onChange={(e) => setTermoBusca(e.target.value)}
-                    className="input input-bordered md:col-span-2 w-full bg-[#FAF7F6] border-[#EBE5E5] text-sm"
-                  />
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setModalIndicarAberto(true)}
+              className="btn btn-sm bg-[#844A59] hover:bg-[#6e3d4a] text-white border-none rounded-xl"
+            >
+              + Indicar Profissional
+            </button>
+            <button
+              onClick={handleSair}
+              className="btn btn-sm btn-ghost text-gray-600 rounded-xl"
+            >
+              Sair
+            </button>
+          </div>
+        </div>
+      </header>
 
+      {/* Layout Principal em 3 Colunas */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* COLUNA 1 (Esquerda - 3 cols): Perfil, Filhos e Filtros */}
+        <aside className="lg:col-span-3 space-y-5">
+          {/* Card Meu Perfil & Meus Filhos */}
+          <div className="bg-white border border-[#EBE5E5] rounded-2xl p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#844A59] bg-[#844A59]/10 px-2.5 py-0.5 rounded-full">
+                Meu Espaço
+              </span>
+              {maeLogada?.modoAnonimo && (
+                <span className="text-[11px] text-gray-500">Anônimo</span>
+              )}
+            </div>
+
+            <h2 className="text-base font-bold text-gray-900 mt-3 truncate">
+              {maeLogada?.nome || userEmail || "Mãe Cuidadora"}
+            </h2>
+            {maeLogada?.email && (
+              <p className="text-xs text-gray-500 truncate">
+                {maeLogada.email}
+              </p>
+            )}
+
+            {/* Filtro por Filho */}
+            <div className="mt-4">
+              <label className="text-xs font-semibold text-gray-700 block mb-1.5">
+                Filtrar por necessidades do filho
+              </label>
+              <select
+                value={filhoSelecionadoId}
+                onChange={(e) => setFilhoSelecionadoId(e.target.value)}
+                className="select select-bordered select-sm w-full bg-[#FAF7F6] border-[#EBE5E5] text-xs"
+              >
+                <option value="">Todos os relatos e especialistas</option>
+                {meusFilhos.map((filho, idx) => {
+                  const listaConds =
+                    filho.condicoes?.map((c) => c.nome).join(", ") ||
+                    "Sem condições";
+                  return (
+                    <option key={filho.id} value={filho.id}>
+                      Filho #{idx + 1} ({filho.idade} anos) — {listaConds}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            {/* Atalho direto para o Perfil (onde ficam dados e filhos) */}
+            {maeLogada?.id && (
+              <div className="pt-4 mt-4 border-t border-[#EBE5E5]">
+                <Link
+                  to={`/mae-form/${maeLogada.id}`}
+                  className="btn btn-sm btn-outline border-[#844A59] text-[#844A59] hover:bg-[#844A59] hover:text-white rounded-xl w-full"
+                >
+                  Meu Perfil
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* Card Filtros da Comunidade */}
+          <div className="bg-white border border-[#EBE5E5] rounded-2xl p-5 shadow-xs space-y-3">
+            <h3 className="text-sm font-bold text-gray-900">Filtrar Feed</h3>
+
+            <div>
+              <label className="text-xs font-semibold text-gray-700 block mb-1">
+                Buscar por palavra ou profissional
+              </label>
+              <input
+                type="text"
+                placeholder="Ex: acolhimento, Dra. Mariana..."
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                className="input input-bordered input-sm w-full bg-[#FAF7F6] border-[#EBE5E5] text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-gray-700 block mb-1">
+                Condição / Especialidade
+              </label>
+              <select
+                value={condicaoSelecionada}
+                onChange={(e) => setCondicaoSelecionada(e.target.value)}
+                className="select select-bordered select-sm w-full bg-[#FAF7F6] border-[#EBE5E5] text-xs"
+              >
+                <option value="">Todas as condições</option>
+                {condicoes.map((cond) => (
+                  <option key={cond.id} value={cond.id}>
+                    {cond.nome}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {(busca || condicaoSelecionada || filhoSelecionadoId) && (
+              <button
+                onClick={() => {
+                  setBusca("");
+                  setCondicaoSelecionada("");
+                  setFilhoSelecionadoId("");
+                }}
+                className="btn btn-xs btn-ghost text-[#844A59] w-full"
+              >
+                Limpar filtros
+              </button>
+            )}
+          </div>
+        </aside>
+
+        {/* COLUNA 2 (Centro - 6 cols): Feed de Relatos & Caixa de Publicação */}
+        <section className="lg:col-span-6 space-y-5">
+          {/* Caixa de Publicação Rápida */}
+          <div className="bg-white border border-[#EBE5E5] rounded-2xl p-5 shadow-xs">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-bold text-gray-900">
+                Compartilhar experiência com a rede
+              </h2>
+              <span className="text-[11px] text-gray-500">
+                Postando como:{" "}
+                <strong className="text-gray-700">
+                  {novoRelato.anonimo
+                    ? "Mãe atípica"
+                    : maeLogada?.nome || "Mãe cuidadora"}
+                </strong>
+              </span>
+            </div>
+
+            <form onSubmit={handlePublicarRelato} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="sm:col-span-2">
                   <select
-                    value={filhoSelecionadoId}
-                    onChange={(e) => handleFiltrarPorFilho(e.target.value)}
-                    className="select select-bordered w-full bg-[#FAF7F6] border-[#EBE5E5] text-xs"
+                    value={novoRelato.profissionalId}
+                    onChange={(e) =>
+                      setNovoRelato({
+                        ...novoRelato,
+                        profissionalId: e.target.value,
+                      })
+                    }
+                    className="select select-bordered select-sm w-full bg-[#FAF7F6] border-[#EBE5E5] text-xs"
                   >
-                    <option value="">Compatíveis com meu filho</option>
-                    {filhos.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.nome} {f.diagnostico ? `(${f.diagnostico})` : ""}
+                    <option value="">Selecione o especialista...</option>
+                    {profissionais.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nome} ({p.registroProfissional})
                       </option>
                     ))}
                   </select>
                 </div>
 
-                {condicoes.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
-                      Filtro rápido:
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleFiltrarPorCondicao("Todas")}
-                      className={`text-xs px-3 py-1 rounded-full font-medium transition-colors ${
-                        categoriaSelecionada === "Todas"
-                          ? "bg-[#844A59] text-white"
-                          : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                      }`}
-                    >
-                      Todas
-                    </button>
-                    {condicoes.map((cond) => (
-                      <button
-                        type="button"
-                        key={cond.id}
-                        onClick={() => handleFiltrarPorCondicao(cond.id)}
-                        className={`text-xs px-3 py-1 rounded-full font-medium transition-colors ${
-                          categoriaSelecionada === cond.id
-                            ? "bg-[#844A59] text-white"
-                            : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                        }`}
-                      >
-                        {cond.nome || cond.descricao}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <div>
+                  <select
+                    value={novoRelato.nota}
+                    onChange={(e) =>
+                      setNovoRelato({
+                        ...novoRelato,
+                        nota: Number(e.target.value),
+                      })
+                    }
+                    className="select select-bordered select-sm w-full bg-[#FAF7F6] border-[#EBE5E5] text-xs"
+                  >
+                    <option value={5}>★★★★★ (5)</option>
+                    <option value={4}>★★★★☆ (4)</option>
+                    <option value={3}>★★★☆☆ (3)</option>
+                    <option value={2}>★★☆☆☆ (2)</option>
+                    <option value={1}>★☆☆☆☆ (1)</option>
+                  </select>
+                </div>
               </div>
 
-              {/* Grid dos Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {profissionaisFiltrados.map((prof) => {
-                  const initials = (prof.nome || "")
-                    .split(" ")
-                    .filter(Boolean)
-                    .slice(0, 2)
-                    .map((word) => word[0])
-                    .join("")
-                    .toUpperCase();
+              <textarea
+                rows={3}
+                placeholder="Como foi o atendimento? Seu relato ajuda outras mães a encontrarem profissionais acolhedores..."
+                value={novoRelato.comentario}
+                onChange={(e) =>
+                  setNovoRelato({ ...novoRelato, comentario: e.target.value })
+                }
+                className="textarea textarea-bordered w-full bg-[#FAF7F6] border-[#EBE5E5] text-xs leading-relaxed"
+              />
 
-                  const avalsProf = avaliacoes.filter(
-                    (a) => a.profissionalId === prof.id,
-                  );
-                  const mediaNota =
-                    avalsProf.length > 0
-                      ? avalsProf.reduce(
-                          (acc, item) => acc + (item.nota || 5),
-                          0,
-                        ) / avalsProf.length
-                      : 5.0;
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={novoRelato.anonimo}
+                    onChange={(e) =>
+                      setNovoRelato({
+                        ...novoRelato,
+                        anonimo: e.target.checked,
+                      })
+                    }
+                    className="checkbox checkbox-xs accent-[#844A59]"
+                  />
+                  Publicar como &ldquo;Mãe atípica&rdquo; (anônimo)
+                </label>
 
-                  return (
-                    <article
-                      key={prof.id}
-                      className="group relative overflow-hidden rounded-2xl border border-[#EBE5E5] bg-white p-5 shadow-xs transition-all duration-300 hover:-translate-y-1 hover:shadow-md flex flex-col justify-between"
-                    >
-                      <div className="absolute top-0 left-0 h-1 w-full bg-[#844A59]" />
-
-                      <div>
-                        <div className="flex justify-between items-center mb-4">
-                          <span className="badge badge-success badge-outline gap-1 text-xs">
-                            <span>✓</span> Verificado
-                          </span>
-                          <span className="text-xs text-gray-400">♥</span>
-                        </div>
-
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#844A59]/10 text-[#844A59] text-lg font-bold">
-                            {initials}
-                          </div>
-
-                          <div className="min-w-0">
-                            <h3 className="font-bold text-gray-900 text-base leading-tight truncate">
-                              {prof.nome}
-                            </h3>
-                            <p className="mt-0.5 text-xs text-[#844A59] font-medium truncate">
-                              {prof.registroProfissional}
-                            </p>
-                            <div className="mt-1 flex items-center gap-1 text-xs">
-                              <span className="text-amber-400">★</span>
-                              <strong className="text-gray-800">
-                                {mediaNota.toFixed(1)}
-                              </strong>
-                              <span className="text-gray-400">
-                                ({avalsProf.length}{" "}
-                                {avalsProf.length === 1
-                                  ? "avaliação"
-                                  : "avaliações"}
-                                )
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="divider my-3" />
-
-                        <div className="space-y-2.5">
-                          <div className="flex items-center gap-3 text-xs">
-                            <span className="text-sm">🎓</span>
-                            <div>
-                              <p className="text-gray-400 text-[11px]">
-                                Registro profissional
-                              </p>
-                              <p className="text-gray-800 font-medium">
-                                {prof.registroProfissional}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="flex items-start gap-3 text-xs">
-                            <span className="text-sm">💜</span>
-                            <div>
-                              <p className="text-gray-400 text-[11px] mb-1">
-                                Área de atuação
-                              </p>
-                              <div className="flex flex-wrap gap-1">
-                                {(prof.condicoes || []).map((c) => (
-                                  <span
-                                    key={c.id}
-                                    className="text-[11px] px-2 py-0.5 rounded-full bg-[#844A59]/10 text-[#844A59] font-medium"
-                                  >
-                                    {c.nome || c.descricao}
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="mt-6 pt-3 border-t border-gray-100">
-                        <button
-                          type="button"
-                          className="btn btn-sm bg-[#844A59] hover:bg-[#6e3d4a] border-none w-full text-white"
-                          onClick={() => {
-                            setProfissionalSelecionado(prof);
-                            document
-                              .getElementById("modal-avaliar-mae")
-                              .showModal();
-                          }}
-                        >
-                          Ver perfil e avaliações ({avalsProf.length})
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* ABA 2: FEED */}
-          {abaAtiva === "feed" && (
-            <div className="space-y-4">
-              {posts.map((post) => (
-                <article
-                  key={post.id}
-                  className="bg-white border border-[#EBE5E5] rounded-2xl p-6 shadow-xs"
+                <button
+                  type="submit"
+                  disabled={publicandoRelato}
+                  className="btn btn-sm bg-[#844A59] hover:bg-[#6e3d4a] text-white border-none rounded-xl px-5"
                 >
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-full bg-gray-100 text-gray-600 flex items-center justify-center text-xs font-bold">
-                        {post.anonimo ? "👤" : post.autora[0]}
-                      </div>
-                      <div>
-                        <span className="text-xs font-semibold text-gray-800">
-                          {post.autora}
-                        </span>
-                        {post.anonimo && (
-                          <span className="ml-2 text-[10px] text-gray-400 bg-gray-50 px-2 py-0.5 rounded-full">
-                            Identidade protegida
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <span className="text-[11px] text-gray-400">
-                      {post.tempo}
-                    </span>
-                  </div>
-
-                  <p className="text-sm text-gray-700 leading-relaxed">
-                    {post.conteudo}
-                  </p>
-
-                  <div className="flex items-center gap-4 mt-4 pt-3 border-t border-gray-100 text-xs text-gray-500">
-                    <span>🤍 {post.apoios} Acolhimentos</span>
-                    <span>💬 {post.comentarios} Comentários</span>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </main>
-
-        {/* COLUNA LATERAL */}
-        <aside className="lg:col-span-4 space-y-6">
-          <div className="bg-white p-5 rounded-2xl border border-[#EBE5E5] shadow-xs">
-            <h3 className="font-bold text-gray-900 text-sm mb-3 flex items-center gap-2">
-              <span>💡</span> Conhece um bom especialista?
-            </h3>
-            <p className="text-xs text-gray-500 leading-relaxed mb-4">
-              Compartilhe terapeutas que foram empáticos com seu filho e ajude
-              outras mães que estão no início do diagnóstico.
-            </p>
-            <button
-              type="button"
-              onClick={() =>
-                document.getElementById("modal-indicar-mae").showModal()
-              }
-              className="btn btn-sm w-full bg-[#844A59]/10 text-[#844A59] hover:bg-[#844A59]/20 border-none rounded-xl"
-            >
-              Indicar Terapeuta / Médico
-            </button>
-          </div>
-
-          <div className="bg-[#844A59]/5 border border-[#844A59]/15 p-5 rounded-2xl">
-            <h3 className="font-bold text-[#844A59] text-xs uppercase tracking-wider mb-2">
-              Avaliações Responsáveis
-            </h3>
-            <p className="text-xs text-gray-600 leading-relaxed">
-              Conte sobre a empatia, pontualidade e acolhimento com a criança. O
-              BemVi valoriza relatos construtivos e humanos.
-            </p>
-          </div>
-        </aside>
-      </div>
-
-      {/* MODAL 1: DETALHES DO PROFISSIONAL + AVALIAÇÕES */}
-      <dialog id="modal-avaliar-mae" className="modal">
-        <div className="modal-box max-w-2xl bg-white border border-[#EBE5E5]">
-          {profissionalSelecionado && (
-            <>
-              <div className="flex items-start justify-between">
-                <div>
-                  <h3 className="font-bold text-lg text-gray-900">
-                    {profissionalSelecionado.nome}
-                  </h3>
-                  <p className="text-xs text-[#844A59] font-medium">
-                    {profissionalSelecionado.registroProfissional}
-                  </p>
-                </div>
-                <form method="dialog">
-                  <button className="btn btn-ghost btn-circle btn-sm text-gray-400">
-                    ✕
-                  </button>
-                </form>
+                  {publicandoRelato ? "Publicando..." : "Publicar Relato"}
+                </button>
               </div>
-
-              <div className="divider my-3" />
-
-              <div className="space-y-6 max-h-[65vh] overflow-y-auto pr-1">
-                <div className="p-4 bg-[#FAF7F6] rounded-xl border border-[#EBE5E5] space-y-3">
-                  <h4 className="text-xs font-bold text-gray-800 uppercase tracking-wider">
-                    Já se consultou com este profissional? Avalie:
-                  </h4>
-
-                  <form onSubmit={handleEnviarAvaliacao} className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-gray-600">Sua nota:</span>
-                      <select
-                        value={novaNota}
-                        onChange={(e) => setNovaNota(e.target.value)}
-                        className="select select-bordered select-xs"
-                      >
-                        <option value="5">★ 5 estrelas (Excelente)</option>
-                        <option value="4">★ 4 estrelas (Muito bom)</option>
-                        <option value="3">★ 3 estrelas (Regular)</option>
-                        <option value="2">★ 2 estrelas (Ruim)</option>
-                        <option value="1">★ 1 estrela (Não recomendo)</option>
-                      </select>
-                    </div>
-
-                    <textarea
-                      rows={2}
-                      required
-                      value={novoComentario}
-                      onChange={(e) => setNovoComentario(e.target.value)}
-                      placeholder="Conte como foi o acolhimento, adaptação da criança e atendimento..."
-                      className="textarea textarea-bordered w-full text-xs bg-white resize-none"
-                    />
-
-                    <div className="flex items-center justify-between">
-                      <label className="flex items-center gap-2 cursor-pointer text-xs text-gray-600">
-                        <input
-                          type="checkbox"
-                          checked={comentarioAnonimo}
-                          onChange={(e) =>
-                            setComentarioAnonimo(e.target.checked)
-                          }
-                          className="checkbox checkbox-xs accent-[#844A59]"
-                        />
-                        Avaliar de forma anônima
-                      </label>
-
-                      <button
-                        type="submit"
-                        className="btn btn-xs bg-[#844A59] hover:bg-[#6e3d4a] text-white border-none"
-                      >
-                        Publicar avaliação
-                      </button>
-                    </div>
-                  </form>
-                </div>
-
-                <div>
-                  <h4 className="text-sm font-bold text-gray-900 mb-3">
-                    Relatos de outras mães ({avaliacoesDoProfissional.length})
-                  </h4>
-
-                  {avaliacoesDoProfissional.length === 0 ? (
-                    <p className="text-xs text-gray-400 italic">
-                      Ainda não há avaliações para este perfil. Seja a primeira
-                      a avaliar!
-                    </p>
-                  ) : (
-                    <div className="space-y-3">
-                      {avaliacoesDoProfissional.map((c) => (
-                        <div
-                          key={c.id}
-                          className="p-3.5 bg-white border border-gray-100 rounded-xl shadow-xs"
-                        >
-                          <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-semibold text-gray-800">
-                              {c.maeId ? "Mãe Verificada" : "Mãe da comunidade"}
-                            </span>
-                            <span className="text-amber-500 text-xs font-bold">
-                              ★ {c.nota}
-                            </span>
-                          </div>
-                          <p className="text-xs text-gray-600 leading-relaxed">
-                            {c.comentario}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-        <form method="dialog" className="modal-backdrop">
-          <button>fechar</button>
-        </form>
-      </dialog>
-
-      {/* MODAL 2: INDICAR PROFISSIONAL */}
-      <dialog id="modal-indicar-mae" className="modal">
-        <div className="modal-box max-w-lg bg-white border border-[#EBE5E5]">
-          <div className="flex justify-between items-center mb-2">
-            <div>
-              <h3 className="font-bold text-gray-900 text-base">
-                Indicar um Profissional
-              </h3>
-              <p className="text-xs text-gray-500">
-                Ajude outras mães compartilhando especialistas que você
-                recomenda.
-              </p>
-            </div>
-            <form method="dialog">
-              <button className="btn btn-ghost btn-circle btn-sm text-gray-400">
-                ✕
-              </button>
             </form>
           </div>
 
-          <div className="divider my-2" />
+          {/* Cabeçalho do Feed */}
+          <div className="flex items-center justify-between px-1">
+            <h1 className="text-base font-bold text-gray-900">
+              Feed de Relatos da Comunidade
+            </h1>
+            <span className="text-xs text-gray-500">
+              {relatosFiltrados.length} relato(s)
+            </span>
+          </div>
 
-          <form onSubmit={handleIndicarProfissional} className="space-y-3">
-            <div>
-              <label className="text-xs font-semibold text-gray-700 block mb-1">
-                Nome completo do profissional *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="Ex: Dra. Camila Rocha"
-                value={novaIndicacao.nome}
-                onChange={(e) =>
-                  setNovaIndicacao({ ...novaIndicacao, nome: e.target.value })
-                }
-                className="input input-bordered input-sm w-full bg-[#FAF7F6]"
-              />
+          {/* Lista de Posts do Feed */}
+          {carregando ? (
+            <div className="bg-white border border-[#EBE5E5] rounded-2xl p-10 text-center text-sm text-gray-500">
+              Carregando relatos da comunidade...
             </div>
-
-            <div>
-              <label className="text-xs font-semibold text-gray-700 block mb-1">
-                Registro Profissional (CRP, CREFITO, CRFa, CRM) *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="Ex: CREFITO 14890-TO"
-                value={novaIndicacao.registroProfissional}
-                onChange={(e) =>
-                  setNovaIndicacao({
-                    ...novaIndicacao,
-                    registroProfissional: e.target.value,
-                  })
-                }
-                className="input input-bordered input-sm w-full bg-[#FAF7F6]"
-              />
+          ) : relatosFiltrados.length === 0 ? (
+            <div className="bg-white border border-[#EBE5E5] rounded-2xl p-10 text-center space-y-2">
+              <p className="text-sm font-medium text-gray-700">
+                Ainda não há relatos para os filtros selecionados.
+              </p>
+              <p className="text-xs text-gray-500">
+                Seja a primeira a compartilhar sua experiência usando a caixa
+                acima!
+              </p>
             </div>
+          ) : (
+            <div className="space-y-4">
+              {relatosFiltrados.map((rel, index) => {
+                const relKey = rel.id || index;
+                const profId = String(
+                  rel.profissional?.id || rel.profissionalId || ""
+                );
+                const prof = rel.profissional || mapaProfissionais[profId];
+                const autor = resolverAutorRelato(rel);
+                const apoiado = apoiosIds.includes(relKey);
+                const listaComentarios = comentariosFeed[String(rel.id)] || [];
+                const aberto = !!comentariosAbertos[relKey];
+                const salvandoComent = !!enviandoComentario[String(rel.id)];
 
-            <div>
-              <label className="text-xs font-semibold text-gray-700 block mb-1">
-                Condições / Especialidades atendidas *
-              </label>
-              <div className="grid grid-cols-2 gap-2 bg-[#FAF7F6] p-3 rounded-xl border border-[#EBE5E5] max-h-32 overflow-y-auto">
-                {condicoes.map((cond) => (
-                  <label
-                    key={cond.id}
-                    className="flex items-center gap-2 text-xs cursor-pointer"
+                return (
+                  <article
+                    key={relKey}
+                    className="bg-white border border-[#EBE5E5] rounded-2xl p-5 shadow-xs space-y-3.5"
                   >
-                    <input
-                      type="checkbox"
-                      checked={novaIndicacao.condicoesIds.includes(cond.id)}
-                      onChange={() => toggleCondicaoIndicacao(cond.id)}
-                      className="checkbox checkbox-xs accent-[#844A59]"
-                    />
-                    <span>{cond.nome || cond.descricao}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
+                    {/* Topo do Post: Autora e Nota */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-[#844A59]/15 text-[#844A59] flex items-center justify-center font-bold text-xs">
+                          {autor.iniciais}
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold text-gray-900">
+                            {autor.nome}
+                          </p>
+                          <p className="text-[11px] text-gray-500">
+                            Avaliou{" "}
+                            <span className="font-semibold text-[#844A59]">
+                              {prof?.nome || "Especialista da rede"}
+                            </span>
+                            {prof?.registroProfissional
+                              ? ` • ${prof.registroProfissional}`
+                              : ""}
+                          </p>
+                        </div>
+                      </div>
 
-            <div>
-              <label className="text-xs font-semibold text-gray-700 block mb-1">
-                Por que você recomenda? (Seu depoimento)
-              </label>
-              <textarea
-                rows={3}
-                placeholder="Conte um pouco de como foi o acolhimento do seu filho..."
-                value={novaIndicacao.relatoInicial}
-                onChange={(e) =>
-                  setNovaIndicacao({
-                    ...novaIndicacao,
-                    relatoInicial: e.target.value,
-                  })
-                }
-                className="textarea textarea-bordered w-full text-xs bg-[#FAF7F6] resize-none"
-              />
-            </div>
+                      <span className="text-xs font-semibold text-amber-500 tracking-tight">
+                        {renderEstrelas(rel.nota)}
+                      </span>
+                    </div>
 
-            <div className="modal-action">
-              <button
-                type="button"
-                onClick={() =>
-                  document.getElementById("modal-indicar-mae").close()
-                }
-                className="btn btn-ghost btn-sm"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="btn btn-sm bg-[#844A59] hover:bg-[#6e3d4a] text-white border-none"
-              >
-                Salvar Indicação
-              </button>
-            </div>
-          </form>
-        </div>
-      </dialog>
+                    {/* Corpo do Relato */}
+                    <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-line">
+                      {rel.comentario}
+                    </p>
 
-      {/* MODAL 3: RELATO DO FEED */}
-      <dialog id="modal-post-mae" className="modal">
-        <div className="modal-box max-w-lg bg-white border border-[#EBE5E5]">
-          <h3 className="font-bold text-gray-900 text-base mb-2">
-            Partilhar com a rede
-          </h3>
-          <div className="divider my-2" />
-          <form onSubmit={handleCriarPost} className="space-y-4">
-            <textarea
-              rows={4}
-              required
-              value={textoPost}
-              onChange={(e) => setTextoPost(e.target.value)}
-              placeholder="Escreva sobre uma vitória do dia ou partilhe um desabafo..."
-              className="textarea textarea-bordered w-full text-sm bg-[#FAF7F6] resize-none"
-            />
+                    {/* Tags de Condições do Especialista */}
+                    {prof?.condicoes?.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {prof.condicoes.map((c) => (
+                          <span
+                            key={c.id}
+                            className="text-[11px] font-medium bg-[#FAF7F6] border border-[#EBE5E5] text-[#844A59] px-2.5 py-0.5 rounded-full"
+                          >
+                            {c.nome}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Barra de Ações do Post */}
+                    <div className="pt-2.5 border-t border-[#EBE5E5] flex items-center gap-4 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => toggleApoio(relKey)}
+                        className={`font-medium transition cursor-pointer ${
+                          apoiado
+                            ? "text-[#844A59] font-semibold"
+                            : "text-gray-500 hover:text-[#844A59]"
+                        }`}
+                      >
+                        {apoiado ? "♥ Apoiado (1)" : "♡ Apoiar relato"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setComentariosAbertos((prev) => ({
+                            ...prev,
+                            [relKey]: !prev[relKey],
+                          }))
+                        }
+                        className="text-gray-500 hover:text-[#844A59] font-medium transition cursor-pointer"
+                      >
+                        Acolher / Comentar ({listaComentarios.length})
+                      </button>
+                    </div>
+
+                    {/* Área de Comentários / Acolhimento */}
+                    {aberto && (
+                      <div className="bg-[#FAF7F6] rounded-xl p-3 space-y-2.5">
+                        {listaComentarios.map((com, idx) => (
+                          <div
+                            key={com.id || idx}
+                            className="text-xs space-y-0.5"
+                          >
+                            <span className="font-semibold text-gray-800">
+                              {resolverAutorComentario(com)}:{" "}
+                            </span>
+                            <span className="text-gray-600">{com.texto}</span>
+                          </div>
+                        ))}
+
+                        <form
+                          onSubmit={(e) =>
+                            handleAdicionarComentarioFeed(rel.id, e)
+                          }
+                          className="flex gap-2"
+                        >
+                          <input
+                            type="text"
+                            placeholder="Escreva uma mensagem de apoio..."
+                            value={textoComentario[rel.id] || ""}
+                            onChange={(e) =>
+                              setTextoComentario((prev) => ({
+                                ...prev,
+                                [rel.id]: e.target.value,
+                              }))
+                            }
+                            className="input input-bordered input-xs flex-1 bg-white text-xs"
+                          />
+                          <button
+                            type="submit"
+                            disabled={salvandoComent}
+                            className="btn btn-xs bg-[#844A59] text-white border-none"
+                          >
+                            {salvandoComent ? "..." : "Enviar"}
+                          </button>
+                        </form>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* COLUNA 3 (Direita - 3 cols): Especialistas Recomendados */}
+        <aside className="lg:col-span-3 space-y-4">
+          <div className="bg-white border border-[#EBE5E5] rounded-2xl p-5 shadow-xs space-y-4">
             <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 cursor-pointer text-xs text-gray-600">
+              <h3 className="text-sm font-bold text-gray-900">
+                Especialistas na Rede
+              </h3>
+              <span className="text-[11px] text-gray-400">
+                {profissionaisFiltrados.length}
+              </span>
+            </div>
+
+            {profissionaisFiltrados.length === 0 ? (
+              <p className="text-xs text-gray-500">
+                Nenhum especialista encontrado.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {profissionaisFiltrados.map((prof) => {
+                  const stats = mediaNotas(prof.id);
+                  return (
+                    <div
+                      key={prof.id}
+                      className="p-3 rounded-xl bg-[#FAF7F6] border border-[#EBE5E5] space-y-1.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-xs font-bold text-gray-900">
+                          {prof.nome}
+                        </p>
+                        {stats && (
+                          <span className="text-[11px] font-semibold text-amber-600 shrink-0">
+                            ★ {stats.media}
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-[11px] text-gray-500">
+                        {prof.registroProfissional}
+                      </p>
+
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {(prof.condicoes || []).map((c) => (
+                          <span
+                            key={c.id}
+                            className="text-[10px] bg-white border border-[#EBE5E5] text-[#844A59] px-2 py-0.5 rounded-full"
+                          >
+                            {c.nome}
+                          </span>
+                        ))}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNovoRelato((prev) => ({
+                            ...prev,
+                            profissionalId: String(prof.id),
+                          }));
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                        className="text-[11px] font-semibold text-[#844A59] hover:underline pt-1 block cursor-pointer"
+                      >
+                        + Avaliar este profissional
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </aside>
+      </main>
+
+      {/* Modal: Indicar Profissional */}
+      {modalIndicarAberto && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-lg">
+            <h3 className="text-lg font-bold text-gray-900">
+              Indicar Profissional
+            </h3>
+
+            <form onSubmit={handleIndicarProfissional} className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-gray-700 block mb-1">
+                  Nome completo *
+                </label>
                 <input
-                  type="checkbox"
-                  checked={postAnonimo}
-                  onChange={(e) => setPostAnonimo(e.target.checked)}
-                  className="checkbox checkbox-xs accent-[#844A59]"
+                  type="text"
+                  required
+                  value={novoProf.nome}
+                  onChange={(e) =>
+                    setNovoProf({ ...novoProf, nome: e.target.value })
+                  }
+                  className="input input-bordered input-sm w-full bg-[#FAF7F6]"
                 />
-                Publicar de forma anônima
-              </label>
-              <div className="flex gap-2">
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-gray-700 block mb-1">
+                  Registro Profissional (CRP, CRM, CRFa...) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={novoProf.registroProfissional}
+                  onChange={(e) =>
+                    setNovoProf({
+                      ...novoProf,
+                      registroProfissional: e.target.value,
+                    })
+                  }
+                  className="input input-bordered input-sm w-full bg-[#FAF7F6]"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-gray-700 block mb-1">
+                  Condições atendidas *
+                </label>
+                <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-2 bg-[#FAF7F6] rounded-xl border border-[#EBE5E5]">
+                  {condicoes.length === 0 ? (
+                    <span className="text-xs text-gray-400">
+                      Nenhuma condição cadastrada no banco.
+                    </span>
+                  ) : (
+                    condicoes.map((cond) => {
+                      const marcada = novoProf.condicoesIds.includes(cond.id);
+                      return (
+                        <button
+                          type="button"
+                          key={cond.id}
+                          onClick={() => toggleCondicaoNovoProf(cond.id)}
+                          className={`text-xs px-2.5 py-1 rounded-full border transition ${
+                            marcada
+                              ? "bg-[#844A59] text-white border-[#844A59]"
+                              : "bg-white text-gray-700 border-[#EBE5E5]"
+                          }`}
+                        >
+                          {cond.nome}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    document.getElementById("modal-post-mae").close()
-                  }
-                  className="btn btn-ghost btn-sm"
+                  onClick={() => setModalIndicarAberto(false)}
+                  className="btn btn-sm btn-ghost"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
+                  disabled={salvandoProf}
                   className="btn btn-sm bg-[#844A59] hover:bg-[#6e3d4a] text-white border-none"
                 >
-                  Publicar
+                  {salvandoProf ? "Salvando..." : "Salvar Indicação"}
                 </button>
               </div>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
-      </dialog>
-
-      <Footer />
+      )}
     </div>
   );
 }

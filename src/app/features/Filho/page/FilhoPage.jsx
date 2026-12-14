@@ -1,14 +1,20 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import BackButton from "../../../shared/components/BackButton";
 import Breadcrumbs from "../../../shared/components/Breadcrumbs";
+import CrudActions from "../../../shared/components/CrudActions";
 import Footer from "../../../shared/components/Footer";
 import Menu from "../../../shared/components/Menu";
-import SaveButton from "../../../shared/components/SaveButton";
 import NewButton from "../../../shared/components/NewButton";
 import { buscarPorId, listar, remover } from "../../../shared/services/crudService";
 import { MAPPING_CONTROLLER_FILHO } from "../service/filhoService";
+
+function formatarCondicoes(condicoes) {
+  if (!Array.isArray(condicoes) || condicoes.length === 0) {
+    return "Não informado";
+  }
+  return condicoes.map((c) => c.nome).join(", ");
+}
 
 export default function FilhoPage() {
   const [lista, setLista] = useState([]);
@@ -16,9 +22,8 @@ export default function FilhoPage() {
 
   const [filhoDetalhe, setFilhoDetalhe] = useState({
     id: null,
-    nome: "",
     idade: "",
-    diagnostico: "",
+    condicoesTexto: "",
     nomeMae: "",
   });
 
@@ -31,6 +36,7 @@ export default function FilhoPage() {
       const data = await listar(MAPPING_CONTROLLER_FILHO);
       setLista(data);
     } catch (erro) {
+      console.error(erro);
       toast.error("Erro ao carregar lista de filhos.");
     }
   }
@@ -59,14 +65,14 @@ export default function FilhoPage() {
       const data = await buscarPorId(MAPPING_CONTROLLER_FILHO, id);
       setFilhoDetalhe({
         id: data.id,
-        nome: data.nome ?? "",
         idade: data.idade ?? "",
-        diagnostico: data.diagnostico ?? "Não informado",
+        condicoesTexto: formatarCondicoes(data.condicoes),
         nomeMae: data.mae?.nome ?? "Não vinculada",
       });
 
       document.getElementById("modal-detalhar-filho").showModal();
     } catch (erro) {
+      console.error(erro);
       toast.error("Erro ao carregar detalhes.");
     }
   }
@@ -102,9 +108,9 @@ export default function FilhoPage() {
             <table className="table table-zebra">
               <thead>
                 <tr style={{ textAlign: "center" }}>
-                  <th>Nome</th>
+                  <th>ID</th>
                   <th>Idade</th>
-                  <th>Diagnóstico</th>
+                  <th>Condições / Diagnóstico</th>
                   <th>Mãe Cuidadora</th>
                   <th>Ações</th>
                 </tr>
@@ -112,10 +118,10 @@ export default function FilhoPage() {
               <tbody>
                 {lista.map((filho) => (
                   <tr key={filho.id}>
-                    <td style={{ width: "30%" }}>{filho.nome}</td>
+                    <td style={{ textAlign: "center" }}>#{filho.id}</td>
                     <td style={{ textAlign: "center" }}>{filho.idade} anos</td>
                     <td style={{ textAlign: "center" }}>
-                      {filho.diagnostico || "-"}
+                      {formatarCondicoes(filho.condicoes)}
                     </td>
                     <td style={{ textAlign: "center" }}>
                       {filho.mae?.nome || "-"}
@@ -135,19 +141,19 @@ export default function FilhoPage() {
         </div>
       </div>
 
-      {/* Modal Detalhar (Padrão ClientePage.jsx) */}
+      {/* Modal Detalhar */}
       <dialog id="modal-detalhar-filho" className="modal">
         <div className="modal-box">
           <h3 className="font-bold text-lg">Dados do Filho</h3>
           <div className="divider" />
           <p className="py-2">
-            <strong>Nome:</strong> {filhoDetalhe.nome}
+            <strong>ID:</strong> #{filhoDetalhe.id}
           </p>
           <p className="py-2">
             <strong>Idade:</strong> {filhoDetalhe.idade} anos
           </p>
           <p className="py-2">
-            <strong>Diagnóstico:</strong> {filhoDetalhe.diagnostico}
+            <strong>Condições:</strong> {filhoDetalhe.condicoesTexto}
           </p>
           <p className="py-2">
             <strong>Mãe Cuidadora:</strong> {filhoDetalhe.nomeMae}

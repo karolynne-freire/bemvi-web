@@ -1,13 +1,26 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import { api } from "../../../shared/services/api";
-import { registerSuccessfulLoginForJwt } from "../service/authenticationService";
+import { api } from "../../shared/services/api";
+import { registerSuccessfulLoginForJwt } from "./service/authenticationService";
+
+function extrairPerfilDoToken(token) {
+  try {
+    const payloadBase64 = token.split(".")[1];
+    const payloadJson = JSON.parse(atob(payloadBase64));
+    const role = payloadJson.perfil || "";
+
+    if (role.includes("ADMIN")) return "ADMIN";
+    if (role.includes("PROFISSIONAL")) return "PROFISSIONAL";
+    return "MAE";
+  } catch {
+    return "MAE";
+  }
+}
 
 export default function AuthenticationForm() {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
-  const [perfilSimulado, setPerfilSimulado] = useState("MAE"); // Fallback caso o DTO ainda não retorne o perfil
   const navigate = useNavigate();
 
   async function entrar(e) {
@@ -21,7 +34,7 @@ export default function AuthenticationForm() {
 
       const token = response.data.token || response.data;
       const expiration = response.data.tokenExpiresIn || null;
-      const perfil = response.data.perfil || perfilSimulado;
+      const perfil = response.data.perfil || extrairPerfilDoToken(token);
 
       registerSuccessfulLoginForJwt(token, expiration, perfil, email);
       toast.success("Login realizado com sucesso!");
@@ -86,24 +99,6 @@ export default function AuthenticationForm() {
                 onChange={(e) => setSenha(e.target.value)}
                 required
               />
-            </fieldset>
-
-            {/* Seletor rápido caso o LoginResponseDTO retorne apenas o token */}
-            <fieldset className="fieldset w-full">
-              <label className="fieldset-legend text-xs text-gray-500">
-                Entrar como (caso a API retorne só o token)
-              </label>
-              <select
-                value={perfilSimulado}
-                onChange={(e) => setPerfilSimulado(e.target.value)}
-                className="select select-bordered select-sm w-full bg-[#FAF7F6]"
-              >
-                <option value="MAE">Mãe Cuidadora</option>
-                <option value="PROFISSIONAL">
-                  Profissional / Especialista
-                </option>
-                <option value="ADMIN">Administrador(a)</option>
-              </select>
             </fieldset>
 
             <div className="flex justify-between items-center text-xs pt-1">

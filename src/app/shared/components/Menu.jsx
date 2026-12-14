@@ -3,7 +3,7 @@ import {
   getPerfilUsuario,
   isUserLoggedIn,
   logout,
-} from "../../features/authentication/service/authenticationService";
+} from "../../features/Authentication/service/authenticationService";
 
 export default function Menu() {
   const navigate = useNavigate();

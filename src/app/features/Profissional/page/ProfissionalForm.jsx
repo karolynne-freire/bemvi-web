@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { IMaskInput } from "react-imask";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import BackButton from "../../../shared/components/BackButton";
@@ -7,43 +6,88 @@ import Breadcrumbs from "../../../shared/components/Breadcrumbs";
 import Footer from "../../../shared/components/Footer";
 import Menu from "../../../shared/components/Menu";
 import SaveButton from "../../../shared/components/SaveButton";
-import { atualizar, buscarPorId, cadastrar } from "../../../shared/services/crudService";
+import {
+  atualizar,
+  buscarPorId,
+  cadastrar,
+  listar,
+} from "../../../shared/services/crudService";
 import { MAPPING_CONTROLLER_PROFISSIONAL } from "../service/profissionalService";
 
 export default function ProfissionalForm() {
   const { idProfissional } = useParams();
   const navigate = useNavigate();
 
+  const perfil = localStorage.getItem("perfil");
+  const destinoRetorno =
+    perfil === "ROLE_ADMIN" ? "/profissional-admin" : "/area-mae";
+
+  const [condicoesDisponiveis, setCondicoesDisponiveis] = useState([]);
   const [profissional, setProfissional] = useState({
     id: null,
     nome: "",
-    especialidade: "Terapia Ocupacional",
-    cidade: "",
-    contato: "",
+    registroProfissional: "",
+    condicoesIds: [],
   });
 
   useEffect(() => {
+    carregarCondicoes();
     if (idProfissional) {
       carregarProfissional();
     }
   }, [idProfissional]);
 
+  async function carregarCondicoes() {
+    try {
+      const lista = await listar("/api/condicoes");
+      setCondicoesDisponiveis(Array.isArray(lista) ? lista : []);
+    } catch (erro) {
+      console.error(erro);
+      toast.error("Erro ao carregar especialidades/condições.");
+    }
+  }
+
   async function carregarProfissional() {
     try {
-      const data = await buscarPorId(MAPPING_CONTROLLER_PROFISSIONAL, idProfissional);
+      const data = await buscarPorId(
+        MAPPING_CONTROLLER_PROFISSIONAL,
+        idProfissional
+      );
       setProfissional({
         id: data.id,
         nome: data.nome ?? "",
-        especialidade: data.especialidade ?? "Terapia Ocupacional",
-        cidade: data.cidade ?? "",
-        contato: data.contato ?? "",
+        registroProfissional: data.registroProfissional ?? "",
+        condicoesIds: (data.condicoes || []).map((c) => c.id),
       });
     } catch (erro) {
       toast.error("Erro ao carregar profissional.");
     }
   }
 
+  function toggleCondicao(condId) {
+    setProfissional((prev) => {
+      const existe = prev.condicoesIds.includes(condId);
+      return {
+        ...prev,
+        condicoesIds: existe
+          ? prev.condicoesIds.filter((id) => id !== condId)
+          : [...prev.condicoesIds, condId],
+      };
+    });
+  }
+
   async function salvar() {
+    if (
+      !profissional.nome.trim() ||
+      !profissional.registroProfissional.trim() ||
+      profissional.condicoesIds.length === 0
+    ) {
+      toast.warning(
+        "Preencha nome, registro profissional e pelo menos uma condição."
+      );
+      return;
+    }
+
     try {
       if (idProfissional) {
         await atualizar(MAPPING_CONTROLLER_PROFISSIONAL, profissional);
@@ -52,9 +96,12 @@ export default function ProfissionalForm() {
         await cadastrar(MAPPING_CONTROLLER_PROFISSIONAL, profissional);
         toast.success("Profissional indicado com sucesso!");
       }
-      navigate("/profissional");
+      navigate(destinoRetorno);
     } catch (erro) {
-      toast.error("Erro ao salvar profissional.");
+      console.error(erro);
+      toast.error(
+        erro?.response?.data?.message || "Erro ao salvar profissional."
+      );
     }
   }
 
@@ -94,7 +141,7 @@ export default function ProfissionalForm() {
                       type="text"
                       id="nome"
                       maxLength={150}
-                      placeholder="Ex: Dra. Mariana Costa"
+                      placeholder="Ex: Dra. Mariana Silva"
                       className="input input-bordered w-full"
                       value={profissional.nome}
                       onChange={(e) =>
@@ -106,69 +153,73 @@ export default function ProfissionalForm() {
 
                 <div className="card rounded-box grid grow p-4">
                   <fieldset className="fieldset w-full">
-                    <label className="fieldset-legend" htmlFor="especialidade">
-                      Especialidade *
-                    </label>
-                    <select
-                      id="especialidade"
-                      className="select select-bordered w-full"
-                      value={profissional.especialidade}
-                      onChange={(e) =>
-                        setProfissional({ ...profissional, especialidade: e.target.value })
-                      }
+                    <label
+                      className="fieldset-legend"
+                      htmlFor="registroProfissional"
                     >
-                      <option value="Terapia Ocupacional">Terapia Ocupacional</option>
-                      <option value="Fonoaudiologia">Fonoaudiologia</option>
-                      <option value="Psicologia">Psicologia</option>
-                      <option value="Neuropediatria">Neuropediatria</option>
-                      <option value="Psicopedagogia">Psicopedagogia</option>
-                    </select>
-                  </fieldset>
-                </div>
-              </div>
-
-              <div className="flex flex-col md:flex-row w-full gap-4">
-                <div className="card rounded-box grid grow p-4">
-                  <fieldset className="fieldset w-full">
-                    <label className="fieldset-legend" htmlFor="cidade">
-                      Cidade / Região *
+                      Registro Profissional (CRP, CRM, CRFa...) *
                     </label>
                     <input
                       type="text"
-                      id="cidade"
-                      maxLength={100}
-                      placeholder="Ex: Recife, PE"
+                      id="registroProfissional"
+                      maxLength={50}
+                      placeholder="Ex: CRP 02/12345"
                       className="input input-bordered w-full"
-                      value={profissional.cidade}
+                      value={profissional.registroProfissional}
                       onChange={(e) =>
-                        setProfissional({ ...profissional, cidade: e.target.value })
+                        setProfissional({
+                          ...profissional,
+                          registroProfissional: e.target.value,
+                        })
                       }
-                    />
-                  </fieldset>
-                </div>
-
-                <div className="card rounded-box grid grow p-4">
-                  <fieldset className="fieldset w-full">
-                    <label className="fieldset-legend" htmlFor="contato">
-                      Contato (WhatsApp / Telefone)
-                    </label>
-                    <IMaskInput
-                      mask="(00) 0 0000-0000"
-                      id="contato"
-                      placeholder="(81) 9 0000-0000"
-                      value={profissional.contato}
-                      onAccept={(value) =>
-                        setProfissional({ ...profissional, contato: value })
-                      }
-                      className="input input-bordered w-full"
                     />
                   </fieldset>
                 </div>
               </div>
 
-              <div className="flex w-full justify-between" style={{ marginTop: "40px" }}>
+              <div className="flex flex-col w-full gap-4">
+                <div className="card rounded-box grid grow p-4">
+                  <fieldset className="fieldset w-full">
+                    <label className="fieldset-legend">
+                      Condições / Especialidades atendidas *
+                    </label>
+                    <div className="flex flex-wrap gap-2 p-3 rounded-xl bg-[#FAF7F6] border border-[#EBE5E5]">
+                      {condicoesDisponiveis.length === 0 ? (
+                        <span className="text-xs text-gray-400">
+                          Nenhuma condição cadastrada no banco.
+                        </span>
+                      ) : (
+                        condicoesDisponiveis.map((cond) => {
+                          const marcada = profissional.condicoesIds.includes(
+                            cond.id
+                          );
+                          return (
+                            <button
+                              type="button"
+                              key={cond.id}
+                              onClick={() => toggleCondicao(cond.id)}
+                              className={`text-xs px-3 py-1.5 rounded-full border transition cursor-pointer ${
+                                marcada
+                                  ? "bg-[#844A59] text-white border-[#844A59]"
+                                  : "bg-white text-gray-700 border-[#EBE5E5]"
+                              }`}
+                            >
+                              {cond.nome}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </fieldset>
+                </div>
+              </div>
+
+              <div
+                className="flex w-full justify-between"
+                style={{ marginTop: "40px" }}
+              >
                 <div style={{ textAlign: "left" }}>
-                  <BackButton destino="/profissional" />
+                  <BackButton destino={destinoRetorno} />
                 </div>
                 <div style={{ textAlign: "right" }}>
                   <SaveButton save={() => salvar()} />

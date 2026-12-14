@@ -1,5 +1,5 @@
 import { Navigate } from "react-router-dom";
-import { isUserLoggedIn } from "../../features/authentication/service/authenticationService";
+import { isUserLoggedIn } from "../../features/Authentication/service/authenticationService";
 
 export default function ProtectedRoute({ children }) {
   if (!isUserLoggedIn()) {
