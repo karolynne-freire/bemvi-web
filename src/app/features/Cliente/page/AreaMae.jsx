@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { cadastrar, listar } from "../../../shared/services/crudService";
+import ChatAgenteBemVi from "../components/ChatAgenteBemVi";
 
 export default function AreaMae() {
   const navigate = useNavigate();
@@ -160,6 +161,15 @@ export default function AreaMae() {
       null
     );
   }, [meusFilhos, filhoSelecionadoId]);
+
+  // Nome da condição selecionada no filtro (para contexto do agente)
+  const condicaoSelecionadaNome = useMemo(() => {
+    if (!condicaoSelecionada) return "";
+    return (
+      condicoes.find((c) => String(c.id) === String(condicaoSelecionada))
+        ?.nome || ""
+    );
+  }, [condicoes, condicaoSelecionada]);
 
   // Mapa rápido de profissionais por ID para enriquecer os cards do feed
   const mapaProfissionais = useMemo(() => {
@@ -902,6 +912,20 @@ export default function AreaMae() {
           </div>
         </aside>
       </main>
+
+      {/* Assistente de IA flutuante */}
+      <ChatAgenteBemVi
+        maeLogada={maeLogada}
+        filhoSelecionado={filhoSelecionado}
+        condicaoSelecionadaNome={condicaoSelecionadaNome}
+        onSelecionarProfissionalParaRelato={(profId) => {
+          setNovoRelato((prev) => ({
+            ...prev,
+            profissionalId: String(profId),
+          }));
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+      />
 
       {/* Modal: Indicar Profissional */}
       {modalIndicarAberto && (
